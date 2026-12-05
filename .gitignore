@@ -1,0 +1,6 @@
+*.fpk
+*.tgz
+*.tar.gz
+node_modules/
+runtime/
+.DS_Store

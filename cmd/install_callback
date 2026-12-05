@@ -1,0 +1,79 @@
+#!/bin/bash
+# Install post-step: verify payload, restore symlinks and prepare writable data.
+set -u
+
+APP="workbuddy"
+: "${TRIM_APPDEST:=/var/apps/${APP}/target}"
+: "${TRIM_PKGVAR:=/var/apps/${APP}/var}"
+: "${TRIM_PKGHOME:=/var/apps/${APP}/home}"
+: "${TRIM_USERNAME:=${APP}}"
+: "${TRIM_GROUPNAME:=${TRIM_USERNAME}}"
+
+RUNTIME="${TRIM_APPDEST}/runtime"
+ADAPTER="${TRIM_APPDEST}/adapter/server.mjs"
+
+if [ -z "${TRIM_APPDEST}" ] || [ ! -d "$RUNTIME" ]; then
+    echo "应用文件不完整：缺少 runtime 目录" > "${TRIM_TEMP_LOGFILE}"
+    exit 1
+fi
+
+for f in main/daemon-app-server-entry.js renderer/index.html package.json; do
+    if [ ! -e "${RUNTIME}/${f}" ]; then
+        echo "应用文件不完整：缺少 runtime/${f}" > "${TRIM_TEMP_LOGFILE}"
+        exit 1
+    fi
+done
+for f in adapter/server.mjs adapter/daemon-entry.cjs; do
+    if [ ! -e "${TRIM_APPDEST}/${f}" ]; then
+        echo "应用文件不完整：缺少 ${f}" > "${TRIM_TEMP_LOGFILE}"
+        exit 1
+    fi
+done
+# better-sqlite3 removed in 5.11.x
+
+# fnpack flattens permissions; restore what must be executable.
+chmod +x "${ADAPTER}" "${TRIM_APPDEST}/adapter/daemon-entry.cjs" 2>/dev/null || true
+if [ -d "${RUNTIME}/cli" ]; then
+    find "${RUNTIME}/cli" -type f \
+        \( -name 'codebuddy' -o -name 'cbc-prewarm' -o -name 'codebuddy-lowmem' \
+           -o -name 'rg' -o -name 'sandbox-center' -o -name 'sandbox-cli' \
+           -o -name 'sandbox-cli-gc' -o -name 'betterleaks' -o -name 'wb-bridge' \
+           -o -name 'codebuddy-toybox-dispatch' -o -name 'linux-arm64' -o -name 'linux-x64' \) \
+        -exec chmod 755 {} + 2>/dev/null || true
+    find "${RUNTIME}/cli" -type f -path '*/prebuilds/*/spawn-helper' -exec chmod 755 {} + 2>/dev/null || true
+    find "${RUNTIME}/cli" -type f -path '*/safe-bin/*' -exec chmod 755 {} + 2>/dev/null || true
+fi
+find "${RUNTIME}/node_modules" -type f -name 'spawn-helper' -exec chmod 755 {} + 2>/dev/null || true
+
+# The daemon resolves bundled assets through <resourcesPath>/app.asar.unpacked.
+# Keep the original Electron layout without duplicating the big directories.
+mkdir -p "${RUNTIME}/app.asar.unpacked"
+for d in cli resources node_modules main; do
+    link="${RUNTIME}/app.asar.unpacked/${d}"
+    { [ -e "$link" ] || [ -L "$link" ]; } || ln -s "../${d}" "$link" 2>/dev/null || true
+done
+
+mkdir -p "${TRIM_PKGVAR}/data" "${TRIM_PKGVAR}/etc" "${TRIM_PKGVAR}/log" "${TRIM_PKGVAR}/home" "${TRIM_PKGVAR}/workspace" 2>/dev/null || true
+
+# Access token: wizard_path is the source of truth; ui/config substitutes the
+# same value into the desktop entry path (/${wizard_path}).
+TOKEN_FILE="${TRIM_PKGVAR}/etc/token"
+if [ -n "${wizard_path:-${wizard_token:-}}" ]; then
+    TOKEN="${wizard_path:-${wizard_token}}"
+elif [ -s "$TOKEN_FILE" ]; then
+    TOKEN="$(cat "$TOKEN_FILE")"
+else
+    TOKEN="$(tr -dc 'A-Za-z0-9' < /dev/urandom | head -c 32)"
+fi
+printf '%s' "$TOKEN" > "$TOKEN_FILE"
+chmod 600 "$TOKEN_FILE" 2>/dev/null || true
+
+chown -R "${TRIM_USERNAME}:${TRIM_GROUPNAME}" "${TRIM_PKGVAR}" 2>/dev/null || true
+
+# Node.js v22 is declared as an app dependency in manifest; this is only a
+# diagnostic, not a hard failure (the App Center may finish deps later).
+if [ ! -x /var/apps/nodejs_v22/target/bin/node ] && [ ! -x /var/apps/nodejs_v22/bin/node ] && ! command -v node >/dev/null 2>&1; then
+    echo "提示：未检测到 Node.js v22。本应用依赖应用中心的 nodejs_v22，请确认已安装并启用。" > "${TRIM_TEMP_LOGFILE}"
+fi
+
+exit 0

@@ -1,0 +1,17 @@
+#!/bin/bash
+# Config post-step: persist the access token from the settings wizard.
+set -u
+
+APP="workbuddy"
+: "${TRIM_PKGVAR:=/var/apps/${APP}/var}"
+: "${TRIM_USERNAME:=${APP}}"
+: "${TRIM_GROUPNAME:=${TRIM_USERNAME}}"
+
+TOKEN="${wizard_path:-${wizard_token:-}}"
+[ -z "$TOKEN" ] && exit 0
+
+mkdir -p "${TRIM_PKGVAR}/etc"
+printf '%s' "$TOKEN" > "${TRIM_PKGVAR}/etc/token"
+chmod 600 "${TRIM_PKGVAR}/etc/token" 2>/dev/null || true
+chown -R "${TRIM_USERNAME}:${TRIM_GROUPNAME}" "${TRIM_PKGVAR}/etc" 2>/dev/null || true
+exit 0
