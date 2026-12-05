@@ -1,0 +1,13 @@
+{
+    ".url": {
+        "workbuddy.main": {
+            "title": "WorkBuddy",
+            "icon": "images/icon_{0}.png",
+            "type": "url",
+            "protocol": "http",
+            "port": "28471",
+            "url": "/${wizard_path}",
+            "allUsers": true
+        }
+    }
+}

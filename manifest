@@ -1,5 +1,5 @@
 appname               = workbuddy
-version               = 5.11.8-5
+version               = 5.11.8-6
 display_name          = WorkBuddy
 desc                  = 腾讯 WorkBuddy 的飞牛 fnOS 原生版（非 Docker、非桌面串流）：服务端运行在 NAS 上，浏览器 / 飞牛桌面直接打开完整工作台。基于官方 Linux 5.11.8 运行时而做的 Web 适配，内置 Prompt Patcher v4.0，登录态与工作区保存在 NAS 上；原生 Node.js 运行，复用应用中心的 Node.js v22。
 platform              = x86
